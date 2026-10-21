@@ -228,6 +228,7 @@ async def menu(message: Message) -> None:
 
 
 @router.message(Command("myid"))
+@router.message(F.text == "🆔 Мой ID")
 async def my_id(message: Message) -> None:
     await track(message, "myid")
     if message.from_user:
