@@ -12,6 +12,8 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     BotCommand,
+    BotCommandScopeChat,
+    BotCommandScopeDefault,
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -20,7 +22,7 @@ from aiogram.types import (
 )
 from sqlalchemy import select
 
-from .config import is_admin
+from .config import is_admin, settings
 from .db import (
     AppSetting,
     Consent,
@@ -72,7 +74,7 @@ CONSENT_TEXT = (
 
 
 async def set_bot_commands(bot: Bot) -> None:
-    await bot.set_my_commands([
+    public_commands = [
         BotCommand(command="start", description="Открыть главное меню"),
         BotCommand(command="myid", description="Показать ваш Telegram ID"),
         BotCommand(command="chatid", description="Показать ID текущего чата"),
@@ -81,8 +83,13 @@ async def set_bot_commands(bot: Bot) -> None:
         BotCommand(command="botinfo", description="Информация о боте"),
         BotCommand(command="json", description="Показать данные в JSON"),
         BotCommand(command="privacy", description="Сбор и удаление данных"),
-        BotCommand(command="admin", description="Панель администратора"),
-    ])
+    ]
+    admin_commands = [*public_commands, BotCommand(command="admin", description="Открыть панель")]
+    await bot.set_my_commands(public_commands, scope=BotCommandScopeDefault())
+    for value in settings.admin_ids.split(","):
+        value = value.strip()
+        if value.isdigit():
+            await bot.set_my_commands(admin_commands, scope=BotCommandScopeChat(chat_id=int(value)))
 
 
 async def track(message: Message, event: str) -> None:
@@ -326,7 +333,7 @@ async def privacy(message: Message) -> None:
 @router.message(F.text == "🛡 Админка")
 async def admin_command(message: Message) -> None:
     if not message.from_user or not is_admin(message.from_user.id):
-        await message.answer("Эта команда доступна только администратору.")
+        await message.answer("Не удалось выполнить запрос.")
         return
     enabled = await required_subscriptions_enabled()
     total = await count_users()
@@ -336,7 +343,7 @@ async def admin_command(message: Message) -> None:
 @router.callback_query(F.data.startswith("adm:"))
 async def admin_action(callback: CallbackQuery, bot: Bot, state: FSMContext) -> None:
     if not is_admin(callback.from_user.id):
-        await callback.answer("Нет доступа", show_alert=True)
+        await callback.answer("Не удалось выполнить действие.", show_alert=True)
         return
     action = (callback.data or "").split(":")
     await callback.answer()
@@ -664,4 +671,4 @@ async def chat_shared(message: Message) -> None:
 
 @router.message(F.chat.type == ChatType.PRIVATE)
 async def unknown_private_message(message: Message) -> None:
-    await message.answer("Выберите нужную категорию в меню или используйте /admin, если вы администратор.")
+    await message.answer("Выберите нужную категорию в меню или отправьте /start.")
