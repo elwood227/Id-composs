@@ -1,13 +1,34 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, event, func, inspect, select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from .config import settings
 
-engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+if settings.database_url.startswith("sqlite"):
+    # Ensure the parent folder exists for local and Docker deployments.
+    sqlite_path = settings.database_url.split("///", 1)[-1].split("?", 1)[0]
+    if sqlite_path and sqlite_path != ":memory:":
+        Path(sqlite_path).parent.mkdir(parents=True, exist_ok=True)
+
+engine = create_async_engine(
+    settings.database_url,
+    pool_pre_ping=True,
+    connect_args={"timeout": 30} if settings.database_url.startswith("sqlite") else {},
+)
 Session = async_sessionmaker(engine, expire_on_commit=False)
+
+
+if settings.database_url.startswith("sqlite"):
+    @event.listens_for(engine.sync_engine, "connect")
+    def _configure_sqlite(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=30000")
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
 
 
 class Base(DeclarativeBase):
@@ -85,11 +106,18 @@ class Broadcast(Base):
 async def init_db() -> None:
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
-        # Upgrade an existing MVP database without reading or replacing its data.
-        await connection.exec_driver_sql(
-            "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN NOT NULL DEFAULT FALSE"
-        )
-        await connection.exec_driver_sql("ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_note TEXT")
+        if settings.database_url.startswith("sqlite"):
+            # Add columns to databases created by earlier MVP versions.
+            def upgrade_sqlite(sync_connection) -> None:
+                columns = {column["name"] for column in inspect(sync_connection).get_columns("users")}
+                if "is_blocked" not in columns:
+                    sync_connection.execute(text(
+                        "ALTER TABLE users ADD COLUMN is_blocked BOOLEAN NOT NULL DEFAULT 0"
+                    ))
+                if "admin_note" not in columns:
+                    sync_connection.execute(text("ALTER TABLE users ADD COLUMN admin_note TEXT"))
+
+            await connection.run_sync(upgrade_sqlite)
 
 
 async def close_db() -> None:
@@ -139,8 +167,6 @@ async def record_activity(user, chat, event_type: str) -> bool:
 
 async def accept_consent(user) -> None:
     async with Session.begin() as session:
-        if await session.get(Consent, user.id) is None:
-            session.add(Consent(user_id=user.id))
         profile = await session.get(User, user.id)
         if profile is None:
             session.add(User(
@@ -150,6 +176,11 @@ async def accept_consent(user) -> None:
                 username=user.username,
                 language_code=user.language_code,
             ))
+            # The consent row references users.telegram_id, so persist the
+            # profile first when SQLite foreign-key enforcement is enabled.
+            await session.flush()
+        if await session.get(Consent, user.id) is None:
+            session.add(Consent(user_id=user.id))
 
 
 async def delete_user_data(user_id: int) -> None:
