@@ -1,6 +1,6 @@
 # Развёртывание Id Compass на Ubuntu
 
-Боту нужен только доступ в интернет к Telegram Bot API. PostgreSQL, SQLite, админский ID, подписки и каталоги данных не используются.
+Для бота нужны доступ в интернет к Telegram Bot API и постоянный локальный каталог SQLite `./data`. PostgreSQL не нужен. База создаётся при старте контейнера и хранится в файле `./data/id_compass.db`.
 
 ## Приватный GitHub-репозиторий
 
@@ -31,26 +31,21 @@ cd ~/id-compass
 
 ## Настройка и запуск
 
-Создайте `.env` на сервере и вставьте токен, полученный у `@BotFather`:
-
 ```bash
 cp .env.example .env
 nano .env
 chmod 600 .env
 ```
 
-```dotenv
-BOT_TOKEN=токен_от_BotFather
-LOG_LEVEL=INFO
-```
-
-Соберите и запустите контейнер:
+Укажите `BOT_TOKEN` от `@BotFather` и свой числовой Telegram ID в `ADMIN_IDS`. Несколько администраторов перечисляются через запятую.
 
 ```bash
 sudo docker compose up -d --build
 sudo docker compose ps
 sudo docker compose logs --tail=100 id-compass-bot
 ```
+
+Compose монтирует `./data` в `/app/data`, поэтому SQLite-файл сохраняется при пересборке контейнера. Не удаляйте этот каталог при обновлении.
 
 ## Обновление
 
@@ -61,4 +56,4 @@ sudo docker compose up -d --build
 sudo docker compose logs --tail=100 id-compass-bot
 ```
 
-Если Git отказывается обновлять файлы из-за серверных правок, сохраните их через `git stash push -m "server edits" -- путь/к/файлу`, затем повторите `git pull --ff-only`. Токен в `.env` не добавляйте в Git и никому не отправляйте.
+Если Git отказывается обновлять файлы из-за серверных правок, сохраните их через `git stash push -m "server edits" -- путь/к/файлу`, затем повторите `git pull --ff-only`. Не добавляйте `.env` в Git.
