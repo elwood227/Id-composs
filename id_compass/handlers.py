@@ -356,16 +356,11 @@ async def admin_action(callback: CallbackQuery, bot: Bot, state: FSMContext) -> 
         from .db import engine
         me = await bot.get_me()
         webhook = await bot.get_webhook_info()
-        active_channels = await get_channels(enabled_only=True)
-        gate_enabled = await required_subscriptions_enabled()
         await callback.message.answer(
             "📊 <b>Статус бота</b>\n"
             f"Бот: @{safe(me.username)} · ID <code>{me.id}</code>\n"
             f"Режим: {'Webhook' if webhook.url else 'Long polling'}\n"
             f"Пользователей: {await count_users()}\n"
-            f"Обязательная подписка: {'включена' if gate_enabled else 'отключена'}\n"
-            f"Активных каналов для проверки: {len(active_channels)}\n"
-            f"Состояние проверки: {'готова' if not gate_enabled or active_channels else 'ошибка настройки — нет активных каналов'}\n"
             f"База: SQLite ({safe(str(engine.url.database))})"
         )
     elif action[1] == "commands":
@@ -391,12 +386,6 @@ async def admin_action(callback: CallbackQuery, bot: Bot, state: FSMContext) -> 
         )
     elif action[1] == "gate_confirm":
         enabled = action[2] == "1"
-        if enabled and not await get_channels(enabled_only=True):
-            await callback.message.answer(
-                "Нельзя включить проверку: сначала добавьте и активируйте хотя бы один канал.",
-                reply_markup=channels_menu(await get_channels()),
-            )
-            return
         await set_required_subscriptions_enabled(enabled)
         await callback.message.answer("Обязательная подписка включена." if enabled else "Обязательная подписка отключена.", reply_markup=admin_menu(enabled))
     elif action[1] == "channels":
