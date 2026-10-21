@@ -635,22 +635,21 @@ async def menu_action(callback: CallbackQuery, bot: Bot) -> None:
         await callback.message.answer("/resolve @username · /inspect ответом на сообщение · /json")
 
 
-USER_FILTERS = {101: "Пользователь", 102: "Бот", 103: "Пользователь из списка Premium"}
 CHAT_FILTERS = {201: "Группа", 202: "Ваша группа", 203: "Форум", 204: "Канал", 205: "Ваш канал", 206: "Ваш форум"}
 
 
 @router.message(F.users_shared)
 async def users_shared(message: Message) -> None:
     selection = message.users_shared
-    if selection is None:
+    if selection is None or not selection.users:
         return
     await track(message, "users_shared")
-    lines = [f"🔎 <b>РЕЗУЛЬТАТ · {USER_FILTERS.get(selection.request_id, 'Пользователь').upper()}</b>", f"Выбрано: {len(selection.users)}"]
-    for person in selection.users:
-        name = " ".join(part for part in (person.first_name, person.last_name) if part) or "Имя не передано"
-        username = f"@{escape(person.username)}" if person.username else "не указан"
-        lines.append(f"\n━━━━━━━━━━━━━━\n👤 <b>{escape(name)}</b>\n🔗 <code>{username}</code>\n🆔 <code>{person.user_id}</code>")
-    await message.answer("\n".join(lines))
+    person = selection.users[0]
+    name = " ".join(part for part in (person.first_name, person.last_name) if part) or "Имя не передано"
+    username = f"@{escape(person.username)}" if person.username else "не указан"
+    await message.answer(
+        f"👤 <b>{escape(name)}</b>\n🆔 <code>{person.user_id}</code>\n🔗 {username}"
+    )
 
 
 @router.message(F.chat_shared)
@@ -662,10 +661,8 @@ async def chat_shared(message: Message) -> None:
     title = escape(selection.title or "Без названия")
     username = f"@{escape(selection.username)}" if selection.username else "не указан"
     await message.answer(
-        "🔎 <b>ЧАТ НАЙДЕН</b>\n━━━━━━━━━━━━━━\n"
-        f"📂 <b>Тип:</b> {CHAT_FILTERS.get(selection.request_id, 'Чат')}\n"
-        f"🏷 <b>Название:</b> {title}\n🔗 <b>Username:</b> <code>{username}</code>\n"
-        f"🆔 <b>ID:</b> <code>{selection.chat_id}</code>"
+        f"📂 <b>{CHAT_FILTERS.get(selection.request_id, 'Чат')}</b> · {title}\n"
+        f"🆔 <code>{selection.chat_id}</code>\n🔗 {username}"
     )
 
 
