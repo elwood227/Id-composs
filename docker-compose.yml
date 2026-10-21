@@ -1,0 +1,9 @@
+services:
+  id-compass-bot:
+    build: .
+    container_name: id-compass-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PYTHONUNBUFFERED: "1"

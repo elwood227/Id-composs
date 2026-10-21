@@ -1,0 +1,1 @@
+"""Id Compass Telegram bot."""
