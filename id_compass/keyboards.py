@@ -15,7 +15,8 @@ def main_menu(is_admin: bool = False) -> ReplyKeyboardMarkup:
             KeyboardButton(
                 text="👤 Пользователи",
                 request_users=KeyboardButtonRequestUsers(
-                    request_id=101, max_quantity=1, request_name=True, request_username=True
+                    request_id=101, user_is_bot=False, max_quantity=1,
+                    request_name=True, request_username=True,
                 ),
             ),
             KeyboardButton(
@@ -30,7 +31,7 @@ def main_menu(is_admin: bool = False) -> ReplyKeyboardMarkup:
             KeyboardButton(
                 text="⭐ Premium",
                 request_users=KeyboardButtonRequestUsers(
-                    request_id=103, user_is_premium=True, max_quantity=1,
+                    request_id=103, user_is_bot=False, user_is_premium=True, max_quantity=1,
                     request_name=True, request_username=True,
                 ),
             ),
